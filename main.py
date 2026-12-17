@@ -1,57 +1,94 @@
 #!/usr/bin/env python3
-"""The Perfect Iced Matcha Latte, in Grams
+"""Iced matcha latte recipe, kept under 900 characters.
 
-Writes the entry (max 900 characters) to /output/entry.txt
-by default, or to a path given with --output.
+Writes the recipe to /output/entry.txt, or to the file named
+by --output when one is supplied.
 """
 
 import argparse
 import os
-import stat
 import sys
 from pathlib import Path
 
-ENTRY = 'The Perfect Iced Matcha Latte (350 ml glass)\nCeremonial matcha: 4 g\nWater at 75°C: 60 g\nWhole milk, cold: 180 g\nHoney or agave: 12 g\nFine sea salt: 0.2 g\nIce: 120 g\n\n1. Sift the matcha into a bowl to break up clumps.\n2. Add the 75°C water (never boiling; it turns bitter) and whisk in a fast W motion for 20-30 seconds, until glossy foam forms.\n3. Stir the sweetener and salt into the warm matcha so both fully dissolve; the salt sharpens sweetness without tasting salty.\n4. Fill the glass with ice and pour in the cold milk, leaving 1 cm at the top.\n5. Slowly pour the matcha over the back of a spoon for clean layers. Stir before drinking.\n\nRatio tip: whisk at 1:15 matcha-to-water, then use 1:3 concentrate-to-milk so it stays vivid, not milky-pale.'
-MAX_CHARS = 900
-DEFAULT_OUTPUT = "/output/entry.txt"
+# Grams do the measuring here; spoons vary too much for matcha.
+RECIPE = """\
+Iced Matcha Latte, Weighed (one 350 ml glass)
+Matcha, ceremonial grade: 4 g
+Water at 75 C: 60 g
+Cold whole milk: 180 g
+Honey: 12 g
+Fine sea salt: 0.2 g
+Ice cubes: 120 g
+
+Sift the matcha into a wide bowl. Pour on the warm water --
+boiling water scorches it bitter -- and whisk briskly in a W
+pattern for 20 to 30 seconds, until glossy fine foam covers
+the surface. Whisk in honey and salt while warm; both
+dissolve cleanly, and salt lifts sweetness without tasting
+salty.
+
+Fill the glass with ice, add cold milk, then trickle matcha
+over the back of a spoon just above the milk. That slow pour
+keeps the green layer floating. Stir before drinking.
+
+Ratio trick: whisk 1 part matcha to 15 parts water, then
+combine concentrate and milk at 1 to 3, so the last sip
+still tastes like matcha, not sweet green milk.\
+"""
+MAX_LENGTH = 900
+DEFAULT_TARGET = "/output/entry.txt"
 
 
-def validate(entry: str) -> None:
-    if not entry:
-        raise ValueError("entry must not be empty")
-    if entry != entry.strip():
-        raise ValueError("entry must not have leading/trailing whitespace")
-    if any(line != line.rstrip() for line in entry.splitlines()):
-        raise ValueError("entry lines must not have trailing whitespace")
-    if "\n\n\n" in entry:
-        raise ValueError("entry must not contain more than one blank line in a row")
-    if len(entry) > MAX_CHARS:
-        raise ValueError(
-            f"entry is {len(entry)} characters; maximum is {MAX_CHARS}"
+def problems(recipe: str) -> list[str]:
+    """Collect every formatting complaint instead of stopping early."""
+    found: list[str] = []
+    if not recipe:
+        found.append("recipe is empty")
+    if recipe != recipe.strip():
+        found.append("recipe starts or ends with whitespace")
+    if "\r" in recipe or "\t" in recipe:
+        found.append("recipe contains a carriage return or tab")
+    for number, row in enumerate(recipe.split("\n"), start=1):
+        if row != row.rstrip():
+            found.append(f"line {number} ends with stray spaces")
+    if "\n\n\n" in recipe:
+        found.append("recipe has more than one blank line in a row")
+    if " g" not in recipe:
+        found.append("recipe should give its amounts in grams")
+    if len(recipe) > MAX_LENGTH:
+        found.append(
+            f"recipe is {len(recipe)} characters; the cap is {MAX_LENGTH}"
         )
+    return found
 
 
-def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="Write the entry to a file.")
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Write the iced matcha latte recipe to a file."
+    )
     parser.add_argument(
         "--output",
-        default=DEFAULT_OUTPUT,
-        help=f"output file path (default: {DEFAULT_OUTPUT})",
+        default=DEFAULT_TARGET,
+        help="output path (default: %(default)s)",
     )
     args = parser.parse_args(argv)
 
-    try:
-        validate(ENTRY)
-    except ValueError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+    complaints = problems(RECIPE)
+    if complaints:
+        for complaint in complaints:
+            print(f"invalid recipe: {complaint}", file=sys.stderr)
         return 1
 
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(ENTRY + "\n", encoding="utf-8")
-    os.chmod(output, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644
+    destination = Path(args.output)
+    try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(RECIPE + "\n", encoding="utf-8")
+        os.chmod(destination, 0o644)
+    except OSError as err:
+        print(f"cannot write {destination}: {err}", file=sys.stderr)
+        return 1
 
-    print(ENTRY)
+    print(RECIPE)
     return 0
 
 
